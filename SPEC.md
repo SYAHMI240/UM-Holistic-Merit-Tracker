@@ -1,8 +1,8 @@
 # SPEC.md — UM Holistic Merit Tracker
 
-**Group:** W ASSISTS | **Track 2:** Campus Life & Student Services | **Status:** DRAFT, awaiting approval
+**Group:** W ASSISTS | **Track 2:** Campus Life & Student Services | **Status:** APPROVED
 
-> Items marked **[PROPOSED]** were not explicitly confirmed during `/grill-me`. They are my defaults and need a yes/no or an edit (see Section 8).
+> All open items were resolved at approval (see Section 8).
 
 ---
 
@@ -38,6 +38,7 @@
 | R5 | AI call fails, times out, or returns unparseable output. The system falls back to keyword rules and tells the user | `AIServiceException` |
 | R6 | A subject's component weights must sum to exactly 100; each score must be between 0 and its component weight | `InvalidWeightageException` |
 | R7 | Only `PENDING` entries can be reviewed. Approved merit points count toward totals; pending and rejected do not | `InvalidEntryException` |
+| R8 | Delete: a Student may delete only their own `PENDING` entries; Admin may delete any entry; an unknown id is refused | `UnauthorizedActionException` / `InvalidEntryException` |
 
 All exceptions extend `Exception`, are `throw`n in the service layer, and are `catch`ed in the HTTP handlers, which turn them into a JSON error that the frontend shows as a user-friendly popup.
 
@@ -55,7 +56,7 @@ abstract MeritEntry  (id, studentId, title, date, status)
   └── AcademicAchievement      extra1 = type (DeansList|Competition), extra2 = level (Faculty|University|National|International)
 ```
 
-**[PROPOSED] Demo point model** (clearly labelled as a simplified model, not real UM weights):
+**Demo point model (approved)** (clearly labelled as a simplified model, not real UM weights):
 
 | Subclass | `calculateMeritPoints()` |
 |---|---|
@@ -153,6 +154,7 @@ An unscored component is stored as `-1` and excluded from the total until entere
 | POST | `/api/merit/add` | Add an entry (status `PENDING`) |
 | GET | `/api/merit/pending` | Admin: pending queue |
 | POST | `/api/merit/review` | Admin: approve/reject with a note |
+| POST | `/api/merit/delete` | Delete an entry (R8); uses the array left-shift delete |
 | POST | `/api/ai/classify` | AI Auto-Classifier |
 | GET | `/api/ai/advice?userId=` | AI Merit Advisor |
 | GET | `/api/subjects?userId=` | Subjects, totals, grades |
@@ -172,14 +174,14 @@ An unscored component is stored as `-1` and excluded from the total until entere
 3. Java parses the line with `split("\\|")`. If the call fails or the line is malformed, throw `AIServiceException`; the handler returns the keyword-rule result with a notice.
 4. The frontend pre-fills the entry form. The student can edit before submitting.
 
-**[PROPOSED] Categories:** Leadership, Community Service, Academic Excellence, Sports & Recreation, Arts & Culture.
+**Categories (approved):** Leadership, Community Service, Academic Excellence, Sports & Recreation, Arts & Culture.
 
 *Sample input:* `Volunteered at a food bank run by Rotaract Club, 6 hours on Saturday`
 *Sample output:* `Community Service|EXT|Faculty|0.86|Unpaid volunteering at an external charity drive`
 
 **Secondary: Merit Advisor.** Java totals approved points per category from the arrays and sends only that summary to the LLM, asking for 3 short suggestions. On failure it returns a rule-based message built in Java (e.g. the weakest category and what would close the gap).
 
-**Key handling.** The API key is read from an environment variable and never committed to the repo. **[PROPOSED]** The provider is Anthropic's Messages API, using `HttpClient` with a 10-second timeout.
+**Key handling.** The API key is read from an environment variable and never committed to the repo. The provider is the Gemini API, called through Java `HttpClient` with a 10-second timeout. The key is read from the `GEMINI_API_KEY` environment variable. The exact model name is a constant in `AIService`, to be confirmed against Google's current docs at implementation time.
 
 ---
 
@@ -199,9 +201,10 @@ An unscored component is stored as `-1` and excluded from the total until entere
 
 ---
 
-## 8. Open Items Needing Your Decision
+## 8. Approved Decisions
 
-1. The **point model** in Section 3 (are these demo values acceptable?).
-2. The **AI categories** and the **LLM provider/API** in Section 6.
-3. A **merit target/goal** (e.g. 40 points) for the dashboard progress bar. I have not assumed one.
-4. **Seed data:** how many demo students and what names.
+1. Point model in Section 3: approved as proposed.
+2. AI categories and single pipe-delimited output approved; provider is the Gemini API with the keyword-rule fallback.
+3. Dashboard merit progress-bar goal: **50 points**.
+4. Seed data: students `S001` (sample merit entries + 2 subjects) and `S002` (fresher, empty), and admin/AJK `A001`.
+5. `POST /api/merit/delete` added to demonstrate the plain-array left-shift deletion (report Section 3.1). Permissions are rule R8.
